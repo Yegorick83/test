@@ -1,45 +1,55 @@
-# Feather for OnePlus 9 Pro LE2123 (lemonadep)
+# Feather для OnePlus 9 Pro LE2123 (lemonadep)
 
-Source: https://github.com/abh1-0/sm8350/tree/c151dcb450b2dd51f5f5248f1689e36ab03a6578
+## Сборка
 
-The requested feather branch currently builds 5.4.302-Feather, not 5.4.254.
-Existing SukiSU Ultra (40893, v4.1.3-6c5603f0@builtin) and SUSFS 2.2.0 are used unchanged.
-Configuration: vendor/lahaina-qgki_defconfig.
-Toolchain: official AOSP Clang r563880c (21.0.0).
-Kernel and AnyKernel3 checkouts use depth=1. No local kernel checkout or compiler is required.
+- Исходники: [abh1-0/sm8350, feather](https://github.com/abh1-0/sm8350/tree/c151dcb450b2dd51f5f5248f1689e36ab03a6578), закреплён коммит c151dcb450b2dd51f5f5248f1689e36ab03a6578.
+- Текущая версия этой ветки — **5.4.302-Feather**, а не 5.4.254.
+- AOSP Clang r563880c (21.0.0), LLVM=1, LLVM_IAS=1.
+- Конфигурация vendor/lahaina-qgki_defconfig.
+- Используются уже встроенные SukiSU Ultra 40893 (v4.1.3-6c5603f0@builtin) и SUSFS 2.2.0. Повторная интеграция не выполняется.
+- Сборка идёт в GitHub Actions. Для ядра и AnyKernel3 используется fetch --depth=1. Исходники и компилятор на Mac не скачиваются.
+- Артефакты хранятся 7 дней. Сохраните нужные файлы до их удаления GitHub.
 
-## Compatibility status
+[Сборка ядра](https://github.com/Yegorick83/test/actions/runs/47851044453)
 
-Intended hardware is supported by this source. Exact ReVork OOS16 compatibility is unverified:
-no firmware images, running config, or vendor module symbol versions were supplied.
-A successful compilation does not verify booting, camera, Wi-Fi, audio, charging, or module ABI.
-CONFIG_MODVERSIONS is enabled; compare shipped vendor modules with the resulting Module.symvers.
-Do not force-load incompatible modules or suppress ABI checks.
+[Проверенный APK SukiSU Ultra 4.1.3 (40796)](https://github.com/Yegorick83/test/actions/runs/47851363761/artifacts/16072523226)
 
-The source packaging recipe includes Image, an aligned 3-entry lahaina DTB blob, and a 4-entry DTBO table containing lemonadep overlays.
-It updates the selected slot's boot, vendor_boot and dtbo.
-Preserve the exact current images of all three partitions before installation.
-A temporary fastboot boot test of only boot.img does not validate this three-partition package.
+## Совместимость и содержимое ZIP
 
-## Backup before manual installation
+Исходники рассчитаны на нужное устройство. Точная совместимость с вашей сборкой ReVork OOS16 **не подтверждена**:
+образы прошивки, текущая конфигурация и версии символов vendor-модулей не предоставлены.
+Успешная сборка и структурные проверки ZIP не подтверждают загрузку системы, работу Wi-Fi, камеры, звука или зарядки.
+CONFIG_MODVERSIONS включён; для проверки ABI модулей сохранён Module.symvers. Принудительно загружать несовместимые модули не нужно.
 
-With current working root, USB debugging and authorized adb:
-download backup-readonly.sh, review it, then run: sh backup-readonly.sh
-It only reads the phone and copies the active slot's boot, vendor_boot and dtbo to the computer.
-It checks each image length against its partition size and writes SHA256SUMS and slot.txt.
-Also keep your current working recovery and exact ROM installer.
-If no working root is available, make equivalent partition backups in a compatible recovery before installation.
-No backup has been taken by this workflow.
+Рецепт автора упаковывает несжатый Image, три DTB lahaina с выравниванием по 4 байтам и таблицу из четырёх DTBO с оверлеями lemonadep.
+При ручной установке ZIP изменяет **boot, vendor_boot и dtbo выбранного слота**.
+Проверка через fastboot boot одного boot.img не проверяет такой комплект.
 
-## Manual rollback
+## Резервное копирование до установки
 
-Read slot.txt from your backup. In bootloader fastboot, check:
+При работающем root, включённой отладке USB и авторизованном adb скачайте и просмотрите [backup-readonly.sh](backup-readonly.sh), затем выполните:
+
+```sh
+sh backup-readonly.sh
+```
+
+Скрипт только читает телефон. Он сохраняет boot, vendor_boot и dtbo активного слота на компьютер,
+сверяет размеры файлов с размерами разделов и записывает SHA256SUMS и slot.txt.
+Также сохраняются свойства системы и версия ядра. Не публикуйте getprop.txt без проверки личных данных.
+При отсутствии работающего root сделайте аналогичные копии через совместимое recovery.
+Сохраните рабочее recovery и установщик именно вашей прошивки. Автоматически резервная копия не создавалась.
+
+## Ручной откат
+
+Откройте slot.txt из папки резервной копии. В режиме bootloader fastboot проверьте:
+
 ```sh
 fastboot devices
 fastboot getvar current-slot
 ```
 
-If your backup was slot _a, restore that same slot explicitly:
+Для резервной копии слота **_a** восстановите явно этот же слот:
+
 ```sh
 fastboot flash boot_a boot_a.img
 fastboot flash vendor_boot_a vendor_boot_a.img
@@ -47,18 +57,24 @@ fastboot flash dtbo_a dtbo_a.img
 fastboot reboot
 ```
 
-For an _b backup, substitute boot_b/vendor_boot_b/dtbo_b and their matching files.
-Use images saved together from the same working ROM installation and slot.
-If the current slot differs, stop and establish which slot was modified before restoring.
-Do not blindly switch slots, flash both slots, erase data, relock the bootloader, or flash a stock image from a different ROM.
-These commands are instructions only; neither workflow connects to or flashes the phone.
+Для копии **_b** используйте boot_b, vendor_boot_b, dtbo_b и соответствующие файлы.
+Нужны образы, сохранённые вместе с одной рабочей установки прошивки и одного слота.
+Если текущий слот отличается, сначала определите, какой слот был изменён.
+Не переключайте слоты вслепую, не прошивайте оба слота, не стирайте данные и не блокируйте загрузчик.
+Стоковые образы от другой прошивки не являются подходящим откатом.
 
-## Manager
+Это только инструкция: workflows не подключаются к телефону и ничего на нём не прошивают.
 
-The separate manager workflow obtains SukiSU Ultra 4.1.3 (40796), verifies its APK signature using apksigner,
-and requires the signing certificate SHA-256 accepted by this kernel:
+## Менеджер SukiSU
+
+Подготовлен SukiSU Ultra 4.1.3, versionCode 40796, пакет com.sukisu.ultra.
+Проверка apksigner прошла: APK подписан сертификатом, которому доверяет встроенный в ядро SukiSU.
+SHA-256 сертификата:
 947ae944f3de4ed4c21a7e4f7953ecf351bfa2b36239da37a34111ad29993eef.
-It also checks package com.sukisu.ultra and versionCode 40796 before uploading.
-Historical official Ultra releases may be unavailable following the upstream rebrand; a mirror is used only if the official download fails.
-A matching certificate establishes signing identity, not runtime compatibility.
-Use the manager to manage this builtin root. Do not select GKI/LKM installation or patch boot/init_boot.
+
+Исторический официальный релиз Ultra недоступен; workflow пробует официальный адрес, затем зеркало,
+и принимает файл только после проверки подписи, сертификата, пакета и версии.
+В архиве находятся APK, результаты проверки, источник и SHA256SUMS.
+Совпадение сертификата подтверждает подпись, но не заменяет проверку работы приложения на телефоне.
+
+Используйте APK как менеджер уже встроенного root. Установку GKI/LKM или патч boot/init_boot через менеджер выбирать не требуется.
