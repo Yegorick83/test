@@ -1,0 +1,68 @@
+name: Feather lemonadep
+on:
+  push:
+    paths: ['.github/workflows/feather.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    steps:
+      - name: Dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y bc bison flex libssl-dev libelf-dev python3 zip gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
+      - name: Shallow kernel checkout
+        run: |
+          git init kernel
+          git -C kernel remote add origin https://github.com/abh1-0/sm8350.git
+          git -C kernel fetch --depth=1 origin c151dcb450b2dd51f5f5248f1689e36ab03a6578
+          git -C kernel checkout --detach FETCH_HEAD
+          test -f kernel/KernelSU/kernel/Makefile
+          test -f kernel/fs/susfs.c
+      - name: AOSP Clang r563880c
+        run: |
+          mkdir clang
+          curl --fail --location --retry 4 https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/b54cd2c8e9e0bb057aef3804d42d39c5ac4674c7/clang-r563880c.tar.gz | tar -xz -C clang
+          clang/bin/clang --version | tee clang-version.txt
+          grep -q '21.0.0' clang-version.txt
+          grep -q 'r563880c' clang-version.txt
+          echo "$GITHUB_WORKSPACE/clang/bin" >> "$GITHUB_PATH"
+      - name: Build existing integrated SukiSU and SUSFS
+        shell: bash
+        run: |
+          set -o pipefail
+          cd kernel
+          make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- vendor/lahaina-qgki_defconfig 2>&1 | tee ../config.log
+          grep -qx CONFIG_KSU=y out/.config
+          grep -qx CONFIG_KSU_SUSFS=y out/.config
+          make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- -j2 2>&1 | tee ../build.log
+      - name: Package AnyKernel3
+        run: |
+          git init AnyKernel3
+          git -C AnyKernel3 remote add origin https://github.com/osm0sis/AnyKernel3.git
+          git -C AnyKernel3 fetch --depth=1 origin 41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1
+          git -C AnyKernel3 checkout --detach FETCH_HEAD
+          rm -rf AnyKernel3/.git
+          mkdir -p artifacts
+          bash kernel/anykernel/build-package.sh "$GITHUB_WORKSPACE/AnyKernel3" "$GITHUB_WORKSPACE/kernel/out" "$GITHUB_WORKSPACE/artifacts/Feather-5.4.302-lemonadep-EXPERIMENTAL.zip"
+          cp kernel/out/.config artifacts/kernel.config
+          cp kernel/out/Module.symvers artifacts/
+          cp clang-version.txt artifacts/
+          git -C kernel rev-parse HEAD > artifacts/source-commit.txt
+          unzip -t artifacts/*.zip
+          cd artifacts
+          sha256sum *.zip > SHA256SUMS
+      - name: Upload build output and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Feather-lemonadep
+          retention-days: 7
+          path: |
+            artifacts/
+            build.log
+            config.log
+            clang-version.txt
