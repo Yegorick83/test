@@ -1,5 +1,24 @@
 # Feather для OnePlus 9 Pro LE2123 (lemonadep)
 
+## Готовый результат
+
+Сборка и отдельная структурная проверка успешно завершены 7 декабря 2026 года.
+
+[Скачать артефакт с AnyKernel3 ZIP, SHA256SUMS, конфигурацией, Module.symvers и журналами](https://github.com/Yegorick83/test/actions/runs/47851044453/artifacts/16075404629)
+
+Внутри артефакта прошиваемый файл: Feather-5.4.302-lemonadep-EXPERIMENTAL.zip.
+Внешний архив GitHub Actions сам по себе прошивать нельзя: сначала распакуйте его.
+
+SHA-256 именно внутреннего прошиваемого ZIP:
+`6d98b86227bab153dadddff4373519aefc47a4c233b831c8dbd82c9fab9ec326`
+
+[Отчёт успешной проверки пакета](https://github.com/Yegorick83/test/actions/runs/47857661089/artifacts/16077121882)
+
+Проверено: целостность ZIP, заголовок несжатого ARM64 Image, три корректно выровненных DTB, четыре записи DTBO,
+конфигурация KSU/SUSFS/lahaina/LTO/MODVERSIONS, наличие проверки lemonadep и установки в boot/vendor_boot с учётом слота.
+В журнале подтверждены AOSP Clang r563880c 21.0.0, SukiSU 40893 и SUSFS v2.2.0.
+Телефон не прошивался; фактическая совместимость с конкретной сборкой ReVork остаётся непроверенной.
+
 ## Сборка
 
 - Исходники: [abh1-0/sm8350, feather](https://github.com/abh1-0/sm8350/tree/c151dcb450b2dd51f5f5248f1689e36ab03a6578), закреплён коммит c151dcb450b2dd51f5f5248f1689e36ab03a6578.
