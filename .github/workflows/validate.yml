@@ -1,0 +1,70 @@
+name: Validate Feather package
+on:
+  workflow_run:
+    workflows: ['Feather lemonadep']
+    types: [completed]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  validate:
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Feather-lemonadep
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: result
+      - name: Validate Image, DTB, DTBO and config
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' | tee validation.txt
+          import pathlib,zipfile,struct,hashlib
+          root=pathlib.Path('result')
+          archives=list(root.rglob('Feather-*.zip'))
+          assert len(archives)==1,archives
+          p=archives[0]
+          with zipfile.ZipFile(p) as z:
+              assert z.testzip() is None
+              image=z.read('Image')
+              assert image[56:60]==b'ARM\x64','Not an uncompressed arm64 Image'
+              dtb=z.read('dtb')
+              off=0
+              count=0
+              while off<len(dtb):
+                  assert off%4==0
+                  assert dtb[off:off+4]==bytes.fromhex('d00dfeed')
+                  size=struct.unpack_from('>I',dtb,off+4)[0]
+                  assert size>=40 and off+size<=len(dtb)
+                  off=(off+size+3)&~3
+                  count+=1
+              assert count==3 and off==len(dtb),(count,off,len(dtb))
+              overlay=z.read('dtbo.img')
+              magic,total,hdr,entry,n,offset,page,version=struct.unpack_from('>8I',overlay)
+              assert magic==0xd7b7ab1e and total==len(overlay)
+              assert hdr==32 and entry==32 and n==4 and offset==32
+              for i in range(n):
+                  size,pos,*_=struct.unpack_from('>8I',overlay,offset+i*entry)
+                  assert pos>=offset+n*entry and pos+size<=total
+                  assert overlay[pos:pos+4]==bytes.fromhex('d00dfeed')
+                  assert struct.unpack_from('>I',overlay,pos+4)[0]==size
+              script=z.read('anykernel.sh').decode()
+              assert 'device.name2=lemonadep' in script
+              assert 'BLOCK=boot;' in script and 'BLOCK=vendor_boot;' in script
+              assert 'IS_SLOT_DEVICE=1;' in script
+              assert 'reset_ak;' in script
+          config=next(root.rglob('kernel.config')).read_text().splitlines()
+          for value in ['CONFIG_KSU=y','CONFIG_KSU_SUSFS=y','CONFIG_MODVERSIONS=y','CONFIG_ARCH_LAHAINA=y','CONFIG_LTO_CLANG=y']:
+              assert value in config,value
+          print('PASS: ZIP integrity; uncompressed ARM64 Image; 3 aligned DTBs; 4 valid DTBO entries; lemonadep and slot-aware boot/vendor_boot installation; required config.')
+          print('ZIP SHA256:',hashlib.sha256(p.read_bytes()).hexdigest())
+          print('Runtime compatibility with the specific ReVork build remains unverified.')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Feather-package-validation
+          retention-days: 7
+          path: validation.txt
